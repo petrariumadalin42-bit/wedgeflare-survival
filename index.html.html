@@ -1,0 +1,973 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Solo Survival — WedgeFlare Arena v4 (Pistol &amp; 1-Min Boss)</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #10151d;
+    color: #eef2f7;
+    font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    padding: 12px;
+    user-select: none;
+  }
+  .wrap {
+    width: 100%;
+    max-width: 820px;
+  }
+  .hud {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+    justify-content: space-between;
+    background: #18202c;
+    border: 1px solid #2a3648;
+    border-radius: 10px;
+    padding: 10px 14px;
+    margin-bottom: 10px;
+    font-size: 13px;
+  }
+  .bars {
+    display: flex;
+    gap: 14px;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+  .bar-box {
+    width: 150px;
+  }
+  .bar-label {
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 3px;
+    font-weight: 600;
+  }
+  .bar-track {
+    height: 10px;
+    background: #0d1219;
+    border-radius: 999px;
+    overflow: hidden;
+    border: 1px solid #2b3749;
+  }
+  .bar-fill {
+    height: 100%;
+    transition: width 0.1s linear;
+  }
+  .hp { background: #e5534b; }
+  .hg { background: #e39d3b; }
+  .boss-fill { background: #ff5722; }
+  .boss-hud {
+    display: none;
+    background: #23161b;
+    border: 1px solid #7f2930;
+    border-radius: 10px;
+    padding: 8px 14px;
+    margin-bottom: 10px;
+    font-size: 13px;
+  }
+  .boss-hud.active { display: block; }
+  .boss-hud .bar-track { height: 12px; border-color: #7f2930; }
+  .stats {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    flex-wrap: wrap;
+    color: #c5d0de;
+  }
+  .badge {
+    background: #232f40;
+    border: 1px solid #35465e;
+    border-radius: 6px;
+    padding: 3px 8px;
+    font-size: 12px;
+  }
+  .badge.on {
+    border-color: #63c785;
+    color: #9ae6b4;
+  }
+  .badge.warn {
+    border-color: #ed8936;
+    color: #fbd38d;
+  }
+  .badge.danger {
+    border-color: #f56565;
+    color: #feb2b2;
+  }
+  canvas {
+    width: 100%;
+    height: auto;
+    display: block;
+    border-radius: 10px;
+    border: 1px solid #2a3648;
+    background: #1b2430;
+    cursor: crosshair;
+  }
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 10px;
+    font-size: 13px;
+    color: #aebbcc;
+  }
+  button {
+    background: #2b6cb0;
+    color: #ffffff;
+    border: 1px solid #4299e1;
+    border-radius: 8px;
+    padding: 8px 14px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  button:hover:not(:disabled) { background: #3182ce; }
+  button:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+  button.secondary {
+    background: #253142;
+    border-color: #3a4c66;
+  }
+  button.secondary:hover:not(:disabled) { background: #2f3f54; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="hud">
+    <div class="bars">
+      <div class="bar-box">
+        <div class="bar-label"><span>Health</span><span id="hpVal">100</span></div>
+        <div class="bar-track"><div id="hpBar" class="bar-fill hp" style="width:100%"></div></div>
+      </div>
+      <div class="bar-box">
+        <div class="bar-label"><span>Hunger</span><span id="hgVal">100</span></div>
+        <div class="bar-track"><div id="hgBar" class="bar-fill hg" style="width:100%"></div></div>
+      </div>
+    </div>
+    <div class="stats">
+      <span id="clockBadge" class="badge">Day 1 · 09:30</span>
+      <span id="threatBadge" class="badge">Threat Lv.1</span>
+      <span id="pistolBadge" class="badge">Pistol: Waiting (60s)</span>
+      <span id="helmBadge" class="badge">RedcliffHelm: Off</span>
+      <span id="hairBadge" class="badge">BrownWildMonkHair: Off</span>
+      <span id="bossKillBadge" class="badge">Bosses: 0</span>
+      <span id="scoreBadge" class="badge">Survived: 0s</span>
+    </div>
+  </div>
+
+  <div id="bossHud" class="boss-hud">
+    <div class="bar-label">
+      <span id="bossTitle">WedgeFlare Warden</span>
+      <span id="bossHpText">300 / 300</span>
+    </div>
+    <div class="bar-track"><div id="bossHpBar" class="bar-fill boss-fill" style="width:100%"></div></div>
+  </div>
+
+  <canvas id="game" width="800" height="460"></canvas>
+
+  <div class="controls">
+    <div>Move: <strong>WASD</strong> / <strong>Arrows</strong> · Shoot Pistol: <strong>Space</strong> / <strong>Click</strong> · Reload: <strong>R</strong> · Supply: <strong>E</strong></div>
+    <div style="display:flex; gap:8px;">
+      <button id="giveBtn" type="button">GiveItem Supply (Ready)</button>
+      <button id="restartBtn" class="secondary" type="button">Restart</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const canvas = document.getElementById("game");
+  const ctx = canvas.getContext("2d");
+
+  const hpVal = document.getElementById("hpVal");
+  const hgVal = document.getElementById("hgVal");
+  const hpBar = document.getElementById("hpBar");
+  const hgBar = document.getElementById("hgBar");
+  const clockBadge = document.getElementById("clockBadge");
+  const threatBadge = document.getElementById("threatBadge");
+  const pistolBadge = document.getElementById("pistolBadge");
+  const helmBadge = document.getElementById("helmBadge");
+  const hairBadge = document.getElementById("hairBadge");
+  const bossKillBadge = document.getElementById("bossKillBadge");
+  const scoreBadge = document.getElementById("scoreBadge");
+  const bossHud = document.getElementById("bossHud");
+  const bossTitle = document.getElementById("bossTitle");
+  const bossHpText = document.getElementById("bossHpText");
+  const bossHpBar = document.getElementById("bossHpBar");
+  const giveBtn = document.getElementById("giveBtn");
+  const restartBtn = document.getElementById("restartBtn");
+
+  const W = canvas.width;
+  const H = canvas.height;
+  const MINUTE_INTERVAL = 60;
+  const PISTOL_MAG_SIZE = 12;
+  const PISTOL_RELOAD_TIME = 1.1;
+
+  const keys = {};
+  const mouse = { x: W / 2, y: H / 2, down: false };
+
+  const spawnZone = { x: 110, y: 230, r: 34 };
+  const seatZone = { x: 690, y: 230, r: 38 };
+
+  let state;
+
+  function reset() {
+    seatZone.r = 38;
+    state = {
+      running: true,
+      elapsed: 0,
+      threatLevel: 1,
+      clockMinutes: 9 * 60 + 30,
+      bossesDefeated: 0,
+      bossSpawnCount: 0,
+      nextMinuteMark: MINUTE_INTERVAL,
+      boss: null,
+      player: {
+        x: spawnZone.x,
+        y: spawnZone.y,
+        r: 14,
+        speed: 225,
+        hp: 100,
+        hunger: 100,
+        hasHelm: false,
+        hasHair: false,
+        hasPistol: false,
+        ammo: 0,
+        reloadTimer: 0,
+        aimAngle: 0,
+        hurtTimer: 0,
+        fireCooldown: 0
+      },
+      shots: [],
+      cooldown: 0,
+      flareTimer: 1.15,
+      pickupTimer: 2.5,
+      flares: [],
+      pickups: [
+        { x: 310, y: 120, r: 13, type: "RedcliffHelm" },
+        { x: 470, y: 340, r: 13, type: "BrownWildMonkHair" }
+      ],
+      particles: [],
+      banner: "Boss & Pistol drop every 60s (1:00, 2:00, 3:00...)",
+      bannerTimer: 3.0
+    };
+  }
+
+  function currentSupplyCooldown() {
+    return Math.min(11.0, 4.0 + (state.threatLevel - 1) * 0.75);
+  }
+
+  function triggerGiveItem() {
+    if (!state.running || state.cooldown > 0) return;
+    state.cooldown = currentSupplyCooldown();
+    const p = state.player;
+    const scale = Math.max(0.45, 1 - (state.threatLevel - 1) * 0.06);
+    if (p.hp < 70) {
+      const heal = Math.round(22 * scale);
+      const food = Math.round(12 * scale);
+      p.hp = Math.min(100, p.hp + heal);
+      p.hunger = Math.min(100, p.hunger + food);
+      state.banner = "GiveItem -> Medkit (+" + heal + " HP, +" + food + " Hunger)";
+    } else {
+      const food = Math.round(28 * scale);
+      const heal = Math.round(8 * scale);
+      p.hunger = Math.min(100, p.hunger + food);
+      p.hp = Math.min(100, p.hp + heal);
+      state.banner = "GiveItem -> Ration (+" + food + " Hunger, +" + heal + " HP)";
+    }
+    state.bannerTimer = 2.2;
+    spawnBurst(p.x, p.y, "#63c785", 14);
+  }
+
+  function spawnBurst(x, y, color, count) {
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const sp = 35 + Math.random() * 120;
+      state.particles.push({
+        x, y,
+        vx: Math.cos(a) * sp,
+        vy: Math.sin(a) * sp,
+        life: 0.35 + Math.random() * 0.45,
+        maxLife: 0.8,
+        size: 2 + Math.random() * 3.5,
+        color
+      });
+    }
+  }
+
+  function triggerMinuteBossAndPistol() {
+    state.bossSpawnCount += 1;
+    const tier = state.bossSpawnCount;
+    const p = state.player;
+
+    p.hasPistol = true;
+    p.ammo = PISTOL_MAG_SIZE;
+    p.reloadTimer = 0;
+    spawnBurst(p.x, p.y, "#ffd43b", 18);
+
+    const maxHp = 260 + (tier - 1) * 140 + (state.threatLevel - 1) * 20;
+    state.boss = {
+      tier,
+      name: "WedgeFlare Warden Mk." + tier,
+      x: W - 95,
+      y: H / 2,
+      r: 30 + Math.min(10, (tier - 1) * 3),
+      hp: maxHp,
+      maxHp,
+      angle: Math.PI,
+      orbitPhase: 0,
+      ringTimer: 2.3,
+      dashTimer: 4.6,
+      telegraphTimer: 0,
+      dashActiveTimer: 0,
+      dashVx: 0,
+      dashVy: 0,
+      hurtTimer: 0
+    };
+    state.banner = state.boss.name + " appeared! Pistol equipped (" + PISTOL_MAG_SIZE + " rounds)";
+    state.bannerTimer = 3.4;
+    spawnBurst(state.boss.x, state.boss.y, "#ff5722", 26);
+  }
+
+  function startReload() {
+    const p = state.player;
+    if (!state.running || !p.hasPistol || p.reloadTimer > 0 || p.ammo >= PISTOL_MAG_SIZE) return;
+    p.reloadTimer = PISTOL_RELOAD_TIME;
+    state.banner = "Reloading Pistol...";
+    state.bannerTimer = PISTOL_RELOAD_TIME;
+  }
+
+  function firePistol() {
+    const p = state.player;
+    if (!state.running || !p.hasPistol || p.fireCooldown > 0 || p.reloadTimer > 0) return;
+    if (p.ammo <= 0) {
+      startReload();
+      return;
+    }
+
+    p.ammo -= 1;
+    p.fireCooldown = 0.22;
+    let angle = Math.atan2(mouse.y - p.y, mouse.x - p.x);
+    if (state.boss && !mouse.down) {
+      angle = Math.atan2(state.boss.y - p.y, state.boss.x - p.x);
+    }
+    p.aimAngle = angle;
+
+    const muzzleX = p.x + Math.cos(angle) * (p.r + 12);
+    const muzzleY = p.y + Math.sin(angle) * (p.r + 12);
+    const speed = 540;
+    state.shots.push({
+      x: muzzleX,
+      y: muzzleY,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      r: 4.5,
+      dmg: p.hasHelm ? 30 : 24
+    });
+    spawnBurst(muzzleX, muzzleY, "#ffe066", 4);
+
+    if (p.ammo === 0) {
+      startReload();
+    }
+  }
+
+  function spawnFlare(angleOffset, homingStrength) {
+    const edge = Math.floor(Math.random() * 4);
+    let x, y;
+    if (edge === 0) { x = Math.random() * W; y = -18; }
+    else if (edge === 1) { x = W + 18; y = Math.random() * H; }
+    else if (edge === 2) { x = Math.random() * W; y = H + 18; }
+    else { x = -18; y = Math.random() * H; }
+
+    const spread = Math.max(18, 95 - (state.threatLevel - 1) * 8);
+    const tx = state.player.x + (Math.random() - 0.5) * spread;
+    const ty = state.player.y + (Math.random() - 0.5) * spread;
+    const baseAngle = Math.atan2(ty - y, tx - x) + (angleOffset || 0);
+    const speed = 135 + Math.min(240, state.elapsed * 3.6 + (state.threatLevel - 1) * 14);
+    state.flares.push({
+      x, y,
+      vx: Math.cos(baseAngle) * speed,
+      vy: Math.sin(baseAngle) * speed,
+      speed,
+      r: 13 + Math.min(4, Math.floor((state.threatLevel - 1) / 3)),
+      angle: baseAngle,
+      homing: homingStrength || 0
+    });
+  }
+
+  function spawnFlareVolley() {
+    const lv = state.threatLevel;
+    const volleyCount = Math.min(4, 1 + Math.floor((lv - 1) / 2));
+    const homing = lv >= 3 ? Math.min(1.65, 0.42 + (lv - 3) * 0.16) : 0;
+    for (let i = 0; i < volleyCount; i++) {
+      const offset = volleyCount === 1 ? 0 : (i - (volleyCount - 1) / 2) * 0.22;
+      spawnFlare(offset, homing);
+    }
+  }
+
+  function spawnRation() {
+    const x = 90 + Math.random() * (W - 180);
+    const y = 70 + Math.random() * (H - 140);
+    state.pickups.push({ x, y, r: 10, type: "Ration" });
+  }
+
+  function updateBoss(dt) {
+    if (state.elapsed >= state.nextMinuteMark) {
+      state.nextMinuteMark += MINUTE_INTERVAL;
+      triggerMinuteBossAndPistol();
+    }
+
+    const b = state.boss;
+    const p = state.player;
+    if (!b) return;
+
+    if (b.hurtTimer > 0) b.hurtTimer = Math.max(0, b.hurtTimer - dt);
+
+    if (b.dashActiveTimer > 0) {
+      b.dashActiveTimer -= dt;
+      b.x += b.dashVx * dt;
+      b.y += b.dashVy * dt;
+      if (Math.random() < 0.85) {
+        state.particles.push({
+          x: b.x, y: b.y,
+          vx: (Math.random() - 0.5) * 60,
+          vy: (Math.random() - 0.5) * 60,
+          life: 0.4, maxLife: 0.4, size: 5, color: "#ff5722"
+        });
+      }
+    } else if (b.telegraphTimer > 0) {
+      b.telegraphTimer -= dt;
+      b.angle = Math.atan2(p.y - b.y, p.x - b.x);
+      if (b.telegraphTimer <= 0) {
+        const dashSpeed = 360 + Math.min(160, (b.tier - 1) * 35 + (state.threatLevel - 1) * 12);
+        b.dashVx = Math.cos(b.angle) * dashSpeed;
+        b.dashVy = Math.sin(b.angle) * dashSpeed;
+        b.dashActiveTimer = 0.65;
+      }
+    } else {
+      b.orbitPhase += dt * (0.9 + (b.tier - 1) * 0.12);
+      const targetX = W * 0.5 + Math.cos(b.orbitPhase) * 230;
+      const targetY = H * 0.5 + Math.sin(b.orbitPhase * 1.4) * 130;
+      const dx = targetX - b.x;
+      const dy = targetY - b.y;
+      const dist = Math.hypot(dx, dy) || 1;
+      const moveSpeed = 95 + Math.min(90, (b.tier - 1) * 18);
+      b.x += (dx / dist) * Math.min(dist, moveSpeed * dt);
+      b.y += (dy / dist) * Math.min(dist, moveSpeed * dt);
+      b.angle = Math.atan2(p.y - b.y, p.x - b.x);
+
+      b.ringTimer -= dt;
+      if (b.ringTimer <= 0) {
+        const count = Math.min(12, 7 + b.tier);
+        const ringSpeed = 165 + Math.min(120, (b.tier - 1) * 20);
+        for (let i = 0; i < count; i++) {
+          const a = b.angle + (i / count) * Math.PI * 2;
+          state.flares.push({
+            x: b.x + Math.cos(a) * (b.r + 4),
+            y: b.y + Math.sin(a) * (b.r + 4),
+            vx: Math.cos(a) * ringSpeed,
+            vy: Math.sin(a) * ringSpeed,
+            speed: ringSpeed,
+            r: 11,
+            angle: a,
+            homing: 0
+          });
+        }
+        b.ringTimer = Math.max(1.5, 2.7 - (b.tier - 1) * 0.22);
+      }
+
+      b.dashTimer -= dt;
+      if (b.dashTimer <= 0) {
+        b.telegraphTimer = 0.7;
+        b.dashTimer = Math.max(2.9, 4.8 - (b.tier - 1) * 0.35);
+      }
+    }
+
+    b.x = Math.max(b.r + 12, Math.min(W - b.r - 12, b.x));
+    b.y = Math.max(b.r + 12, Math.min(H - b.r - 12, b.y));
+
+    if (Math.hypot(b.x - p.x, b.y - p.y) < b.r + p.r && p.hurtTimer <= 0) {
+      const slamDmg = (p.hasHelm ? 16 : 26) + (b.tier - 1) * 4;
+      p.hp = Math.max(0, p.hp - slamDmg);
+      p.hurtTimer = 0.6;
+      const pushAngle = Math.atan2(p.y - b.y, p.x - b.x);
+      p.x = Math.max(p.r + 8, Math.min(W - p.r - 8, p.x + Math.cos(pushAngle) * 42));
+      p.y = Math.max(p.r + 8, Math.min(H - p.r - 8, p.y + Math.sin(pushAngle) * 42));
+      state.banner = b.name + " slam (-" + slamDmg + " HP)";
+      state.bannerTimer = 1.4;
+      spawnBurst(p.x, p.y, "#ff5722", 16);
+    }
+  }
+
+  function update(dt) {
+    if (!state.running) return;
+    const p = state.player;
+    state.elapsed += dt;
+    state.clockMinutes += dt * 12;
+
+    const newThreat = 1 + Math.floor(state.elapsed / 12);
+    if (newThreat > state.threatLevel) {
+      state.threatLevel = newThreat;
+      state.banner = "Threat Lv." + newThreat + "! Faster homing flares & harsher drain";
+      state.bannerTimer = 2.4;
+      spawnBurst(p.x, p.y, "#ff6b1a", 12);
+    }
+
+    const lv = state.threatLevel;
+    seatZone.r = Math.max(16, 38 - (lv - 1) * 2.5);
+
+    if (state.cooldown > 0) state.cooldown = Math.max(0, state.cooldown - dt);
+    if (p.hurtTimer > 0) p.hurtTimer = Math.max(0, p.hurtTimer - dt);
+    if (p.fireCooldown > 0) p.fireCooldown = Math.max(0, p.fireCooldown - dt);
+    if (state.bannerTimer > 0) state.bannerTimer = Math.max(0, state.bannerTimer - dt);
+
+    if (p.reloadTimer > 0) {
+      p.reloadTimer = Math.max(0, p.reloadTimer - dt);
+      if (p.reloadTimer === 0) {
+        p.ammo = PISTOL_MAG_SIZE;
+      }
+    }
+
+    let mx = 0, my = 0;
+    if (keys["KeyW"] || keys["ArrowUp"]) my -= 1;
+    if (keys["KeyS"] || keys["ArrowDown"]) my += 1;
+    if (keys["KeyA"] || keys["ArrowLeft"]) mx -= 1;
+    if (keys["KeyD"] || keys["ArrowRight"]) mx += 1;
+    if (mx !== 0 || my !== 0) {
+      const len = Math.hypot(mx, my);
+      p.x += (mx / len) * p.speed * dt;
+      p.y += (my / len) * p.speed * dt;
+    }
+    p.x = Math.max(p.r + 8, Math.min(W - p.r - 8, p.x));
+    p.y = Math.max(p.r + 8, Math.min(H - p.r - 8, p.y));
+
+    if (state.boss && !mouse.down) {
+      p.aimAngle = Math.atan2(state.boss.y - p.y, state.boss.x - p.x);
+    } else {
+      p.aimAngle = Math.atan2(mouse.y - p.y, mouse.x - p.x);
+    }
+
+    if (keys["Space"] || mouse.down) firePistol();
+
+    const minuteOfDay = state.clockMinutes % 1440;
+    const isNight = minuteOfDay >= 20 * 60 || minuteOfDay < 6 * 60;
+    const baseHungerDrain = (isNight ? 3.8 : 2.5) + (lv - 1) * 0.55;
+    const hairFactor = p.hasHair ? 0.65 : 1.0;
+    p.hunger = Math.max(0, p.hunger - baseHungerDrain * hairFactor * dt);
+
+    if (p.hunger <= 0) {
+      const starveDmg = 6.5 + (lv - 1) * 1.4;
+      p.hp = Math.max(0, p.hp - starveDmg * dt);
+    }
+
+    const inSeat = Math.hypot(p.x - seatZone.x, p.y - seatZone.y) <= seatZone.r;
+    if (inSeat && p.hunger > 20) {
+      const healRate = Math.max(1.2, 4.5 - (lv - 1) * 0.4);
+      p.hp = Math.min(100, p.hp + healRate * dt);
+    }
+
+    updateBoss(dt);
+
+    for (let i = state.shots.length - 1; i >= 0; i--) {
+      const s = state.shots[i];
+      s.x += s.vx * dt;
+      s.y += s.vy * dt;
+
+      if (state.boss && Math.hypot(s.x - state.boss.x, s.y - state.boss.y) < s.r + state.boss.r) {
+        state.boss.hp -= s.dmg;
+        state.boss.hurtTimer = 0.1;
+        spawnBurst(s.x, s.y, "#ffe066", 6);
+        state.shots.splice(i, 1);
+
+        if (state.boss.hp <= 0) {
+          const bx = state.boss.x;
+          const by = state.boss.y;
+          const bName = state.boss.name;
+          const waitSec = Math.max(1, Math.ceil(state.nextMinuteMark - state.elapsed));
+          spawnBurst(bx, by, "#ffd43b", 32);
+          state.boss = null;
+          p.hasPistol = false;
+          p.ammo = 0;
+          p.reloadTimer = 0;
+          state.bossesDefeated += 1;
+          p.hp = Math.min(100, p.hp + 30);
+          p.hunger = Math.min(100, p.hunger + 30);
+          state.pickups.push({ x: bx, y: by, r: 10, type: "Ration" });
+          state.banner = "Defeated " + bName + "! Pistol holstered · Next in " + waitSec + "s";
+          state.bannerTimer = 3.2;
+        }
+        continue;
+      }
+
+      if (s.x < -20 || s.x > W + 20 || s.y < -20 || s.y > H + 20) {
+        state.shots.splice(i, 1);
+      }
+    }
+
+    state.flareTimer -= dt;
+    if (state.flareTimer <= 0) {
+      spawnFlareVolley();
+      const baseCadence = Math.max(0.28, 1.3 - state.elapsed * 0.015);
+      const bossFactor = state.boss ? 1.45 : 1.0;
+      state.flareTimer = (isNight ? baseCadence * 0.78 : baseCadence) * bossFactor;
+    }
+
+    state.pickupTimer -= dt;
+    if (state.pickupTimer <= 0) {
+      const maxPickups = Math.max(2, 5 - Math.floor((lv - 1) / 3));
+      if (state.pickups.length < maxPickups) spawnRation();
+      state.pickupTimer = Math.min(8.5, 4.5 + (lv - 1) * 0.45);
+    }
+
+    for (let i = state.flares.length - 1; i >= 0; i--) {
+      const f = state.flares[i];
+      if (f.homing > 0) {
+        const desired = Math.atan2(p.y - f.y, p.x - f.x);
+        let diff = desired - f.angle;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        const maxTurn = f.homing * dt;
+        f.angle += Math.max(-maxTurn, Math.min(maxTurn, diff));
+        f.vx = Math.cos(f.angle) * f.speed;
+        f.vy = Math.sin(f.angle) * f.speed;
+      }
+
+      f.x += f.vx * dt;
+      f.y += f.vy * dt;
+
+      if (Math.random() < 0.65) {
+        state.particles.push({
+          x: f.x - Math.cos(f.angle) * 8,
+          y: f.y - Math.sin(f.angle) * 8,
+          vx: (Math.random() - 0.5) * 28,
+          vy: (Math.random() - 0.5) * 28,
+          life: 0.35,
+          maxLife: 0.35,
+          size: 3 + Math.random() * 3,
+          color: f.homing > 0 ? "#ff4d4f" : (Math.random() < 0.5 ? "#ff7b29" : "#9aa5b4")
+        });
+      }
+
+      if (Math.hypot(f.x - p.x, f.y - p.y) < f.r + p.r) {
+        const bonusDmg = (lv - 1) * 3;
+        const dmg = (p.hasHelm ? 10 : 18) + bonusDmg;
+        p.hp = Math.max(0, p.hp - dmg);
+        p.hurtTimer = 0.25;
+        state.banner = "WedgeFlare Lv." + lv + " hit (-" + dmg + " HP)";
+        state.bannerTimer = 1.25;
+        spawnBurst(f.x, f.y, "#ff922b", 14);
+        state.flares.splice(i, 1);
+        continue;
+      }
+
+      if (f.x < -60 || f.x > W + 60 || f.y < -60 || f.y > H + 60) {
+        state.flares.splice(i, 1);
+      }
+    }
+
+    for (let i = state.pickups.length - 1; i >= 0; i--) {
+      const it = state.pickups[i];
+      if (Math.hypot(it.x - p.x, it.y - p.y) < it.r + p.r + 3) {
+        if (it.type === "RedcliffHelm") {
+          p.hasHelm = true;
+          state.banner = "Equipped RedcliffHelm (flare armor + Pistol boost)";
+          spawnBurst(it.x, it.y, "#f56565", 16);
+        } else if (it.type === "BrownWildMonkHair") {
+          p.hasHair = true;
+          state.banner = "Equipped BrownWildMonkHair (warmth)";
+          spawnBurst(it.x, it.y, "#c68b59", 16);
+        } else {
+          const rationFood = Math.max(8, 18 - (lv - 1));
+          const rationHeal = Math.max(2, 6 - Math.floor((lv - 1) / 2));
+          p.hunger = Math.min(100, p.hunger + rationFood);
+          p.hp = Math.min(100, p.hp + rationHeal);
+          state.banner = "Collected Ration (+" + rationFood + " Hunger, +" + rationHeal + " HP)";
+          spawnBurst(it.x, it.y, "#f6ad55", 10);
+        }
+        state.bannerTimer = 2.2;
+        state.pickups.splice(i, 1);
+      }
+    }
+
+    for (let i = state.particles.length - 1; i >= 0; i--) {
+      const pt = state.particles[i];
+      pt.x += pt.vx * dt;
+      pt.y += pt.vy * dt;
+      pt.life -= dt;
+      if (pt.life <= 0) state.particles.splice(i, 1);
+    }
+
+    if (p.hp <= 0) {
+      state.running = false;
+      state.banner = "You fell after " + Math.floor(state.elapsed) + "s (Threat Lv." + lv + ", Bosses: " + state.bossesDefeated + ").";
+      state.bannerTimer = 999;
+    }
+  }
+
+  function render() {
+    const minuteOfDay = state.clockMinutes % 1440;
+    const isNight = minuteOfDay >= 20 * 60 || minuteOfDay < 6 * 60;
+    ctx.fillStyle = isNight ? "#121926" : "#223042";
+    ctx.fillRect(0, 0, W, H);
+
+    ctx.strokeStyle = isNight ? "rgba(255,255,255,0.04)" : "rgba(255,255,255,0.06)";
+    ctx.lineWidth = 1;
+    for (let x = 0; x <= W; x += 40) {
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
+    }
+    for (let y = 0; y <= H; y += 40) {
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+    }
+
+    ctx.save();
+    ctx.fillStyle = "rgba(99, 179, 237, 0.14)";
+    ctx.strokeStyle = "#63b3ed";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(spawnZone.x, spawnZone.y, spawnZone.r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "#bee3f8";
+    ctx.font = "11px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("SpawnLocation", spawnZone.x, spawnZone.y + spawnZone.r + 14);
+
+    ctx.fillStyle = "rgba(104, 211, 145, 0.16)";
+    ctx.strokeStyle = "#68d391";
+    ctx.beginPath();
+    ctx.arc(seatZone.x, seatZone.y, seatZone.r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "#c6f6d5";
+    ctx.fillText("Seat (Heal)", seatZone.x, seatZone.y + seatZone.r + 14);
+    ctx.restore();
+
+    for (const it of state.pickups) {
+      ctx.save();
+      ctx.translate(it.x, it.y);
+      if (it.type === "RedcliffHelm") {
+        ctx.fillStyle = "#e53e3e";
+        ctx.beginPath(); ctx.arc(0, 0, it.r, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = "#fed7d7"; ctx.lineWidth = 2; ctx.stroke();
+      } else if (it.type === "BrownWildMonkHair") {
+        ctx.fillStyle = "#9c6644";
+        ctx.beginPath(); ctx.arc(0, 0, it.r, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = "#f3d5b5"; ctx.lineWidth = 2; ctx.stroke();
+      } else {
+        ctx.fillStyle = "#f6ad55";
+        ctx.fillRect(-8, -8, 16, 16);
+      }
+      ctx.fillStyle = "#eef2f7";
+      ctx.font = "10px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(it.type, 0, -it.r - 5);
+      ctx.restore();
+    }
+
+    for (const pt of state.particles) {
+      ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+      ctx.fillStyle = pt.color;
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    for (const s of state.shots) {
+      ctx.fillStyle = "#ffe066";
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    for (const f of state.flares) {
+      ctx.save();
+      ctx.translate(f.x, f.y);
+      ctx.rotate(f.angle);
+      ctx.fillStyle = f.homing > 0 ? "#e03131" : "#ff6b1a";
+      ctx.beginPath();
+      ctx.moveTo(f.r + 2, 0);
+      ctx.lineTo(-f.r + 2, -f.r + 3);
+      ctx.lineTo(-f.r + 2, f.r - 3);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = f.homing > 0 ? "#ffd43b" : "#ffe066";
+      ctx.beginPath();
+      ctx.arc(4, 0, 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    if (state.boss) {
+      const b = state.boss;
+      if (b.telegraphTimer > 0) {
+        ctx.save();
+        ctx.strokeStyle = "rgba(255, 87, 34, 0.7)";
+        ctx.setLineDash([8, 6]);
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(b.x, b.y);
+        ctx.lineTo(b.x + Math.cos(b.angle) * 240, b.y + Math.sin(b.angle) * 240);
+        ctx.stroke();
+        ctx.restore();
+      }
+      ctx.save();
+      ctx.translate(b.x, b.y);
+      ctx.rotate(b.angle);
+      ctx.fillStyle = b.hurtTimer > 0 ? "#ffffff" : "#c92a2a";
+      ctx.beginPath();
+      ctx.moveTo(b.r + 12, 0);
+      ctx.lineTo(-b.r * 0.75, -b.r);
+      ctx.lineTo(-b.r * 0.4, 0);
+      ctx.lineTo(-b.r * 0.75, b.r);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = "#ffd43b";
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.fillStyle = "#ffe066";
+      ctx.beginPath();
+      ctx.arc(6, 0, 7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      bossHud.classList.add("active");
+      bossTitle.textContent = b.name;
+      bossHpText.textContent = Math.max(0, Math.ceil(b.hp)) + " / " + b.maxHp;
+      bossHpBar.style.width = Math.max(0, (b.hp / b.maxHp) * 100) + "%";
+    } else {
+      bossHud.classList.remove("active");
+    }
+
+    const p = state.player;
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.fillStyle = p.hurtTimer > 0 ? "#ff6b6b" : "#4fd1c5";
+    ctx.beginPath();
+    ctx.arc(0, 0, p.r, 0, Math.PI * 2);
+    ctx.fill();
+    if (p.hasHair) {
+      ctx.strokeStyle = "#b07d56";
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(0, 0, p.r + 3, Math.PI, Math.PI * 2);
+      ctx.stroke();
+    }
+    if (p.hasHelm) {
+      ctx.strokeStyle = "#fc8181";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, 0, p.r + 6, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    if (p.hasPistol) {
+      ctx.rotate(p.aimAngle);
+      ctx.fillStyle = "#cbd5e1";
+      ctx.fillRect(p.r - 2, -3, 14, 5);
+      ctx.fillStyle = "#475569";
+      ctx.fillRect(p.r - 2, 1, 5, 5);
+    }
+    ctx.restore();
+
+    if (state.bannerTimer > 0) {
+      ctx.save();
+      ctx.fillStyle = "rgba(13, 18, 25, 0.82)";
+      ctx.fillRect(W / 2 - 245, 14, 490, 28);
+      ctx.fillStyle = "#edf2f7";
+      ctx.font = "12px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(state.banner, W / 2, 32);
+      ctx.restore();
+    }
+
+    const day = Math.floor(state.clockMinutes / 1440) + 1;
+    const hh = String(Math.floor(minuteOfDay / 60)).padStart(2, "0");
+    const mm = String(Math.floor(minuteOfDay % 60)).padStart(2, "0");
+    const nextSec = Math.max(0, Math.ceil(state.nextMinuteMark - state.elapsed));
+
+    hpVal.textContent = Math.ceil(p.hp);
+    hgVal.textContent = Math.ceil(p.hunger);
+    hpBar.style.width = p.hp + "%";
+    hgBar.style.width = p.hunger + "%";
+    clockBadge.textContent = "Day " + day + " · " + hh + ":" + mm;
+    threatBadge.textContent = "Threat Lv." + state.threatLevel;
+    threatBadge.classList.toggle("warn", state.threatLevel >= 3 && state.threatLevel < 6);
+    threatBadge.classList.toggle("danger", state.threatLevel >= 6);
+
+    if (p.hasPistol) {
+      pistolBadge.textContent = p.reloadTimer > 0
+        ? "Pistol: Reloading..."
+        : "Pistol: " + p.ammo + "/" + PISTOL_MAG_SIZE;
+      pistolBadge.classList.add("on");
+    } else {
+      pistolBadge.textContent = "Pistol: Waiting (" + nextSec + "s)";
+      pistolBadge.classList.remove("on");
+    }
+
+    helmBadge.textContent = "RedcliffHelm: " + (p.hasHelm ? "On" : "Off");
+    helmBadge.classList.toggle("on", p.hasHelm);
+    hairBadge.textContent = "BrownWildMonkHair: " + (p.hasHair ? "On" : "Off");
+    hairBadge.classList.toggle("on", p.hasHair);
+    bossKillBadge.textContent = "Bosses: " + state.bossesDefeated;
+    scoreBadge.textContent = "Survived: " + Math.floor(state.elapsed) + "s";
+
+    if (state.cooldown > 0) {
+      giveBtn.disabled = true;
+      giveBtn.textContent = "GiveItem Supply (" + state.cooldown.toFixed(1) + "s)";
+    } else {
+      giveBtn.disabled = !state.running;
+      giveBtn.textContent = "GiveItem Supply (Ready)";
+    }
+  }
+
+  function updateMouse(e) {
+    const rect = canvas.getBoundingClientRect();
+    mouse.x = ((e.clientX - rect.left) / rect.width) * W;
+    mouse.y = ((e.clientY - rect.top) / rect.height) * H;
+  }
+
+  canvas.addEventListener("mousemove", updateMouse);
+  canvas.addEventListener("mousedown", (e) => {
+    updateMouse(e);
+    mouse.down = true;
+    firePistol();
+  });
+  window.addEventListener("mouseup", () => { mouse.down = false; });
+
+  window.addEventListener("keydown", (e) => {
+    keys[e.code] = true;
+    if (e.code === "KeyE") triggerGiveItem();
+    if (e.code === "KeyR") startReload();
+    if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(e.code)) {
+      e.preventDefault();
+    }
+  });
+  window.addEventListener("keyup", (e) => { keys[e.code] = false; });
+  giveBtn.addEventListener("click", triggerGiveItem);
+  restartBtn.addEventListener("click", reset);
+
+  reset();
+  let last = performance.now();
+  function loop(now) {
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    update(dt);
+    render();
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
